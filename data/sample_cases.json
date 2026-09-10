@@ -1,0 +1,354 @@
+{
+  "dataset_version": "2.0",
+  "synthetic": true,
+  "notice": "All records are invented for this public portfolio demo. They contain no client, user, chat, or vendor-document data.",
+  "cases": [
+    {
+      "id": "DEMO-CASE-001",
+      "title": "Декомпозиция Set Analysis в явный filter contract",
+      "problem": "Legacy-мера Sum({<Year={2025}>} Amount) изменяет selection context, поэтому перенос только текста выражения не гарантирует ту же бизнес-семантику.",
+      "solution": "Сначала зафиксировать исходное поведение: без явного set identifier используется текущий selection state; модификатор Year={2025} заменяет выбор в поле Year, а выборы в остальных полях наследуются. Затем описать это как платформенно-нейтральный filter contract, реализовать только средствами, подтверждёнными для установленной версии целевой BI-платформы, и сверить детали, итоги и реакцию на фильтры.",
+      "example": "acceptance_matrix = user_year[2024,2025] × region[all,selected] × row[detail,total]",
+      "qv_analog": "Sum({<Year={2025}>} Amount)",
+      "version_notes": "PIX-specific синтаксис намеренно не приводится: его необходимо сверить с документацией установленной версии.",
+      "confidence": "likely",
+      "source_type": "synthetic_case",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-CASE-001",
+      "context_summary": "Синтетический сценарий декомпозиции Set Analysis в явную семантику фильтра.",
+      "tags": ["set-analysis", "filter-context", "migration"],
+      "affects_versions": [],
+      "fixed_in_version": null,
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "sections": {
+          "problem": "Нельзя механически переносить выражение Set Analysis без контракта selection state.",
+          "solution": "Зафиксировать заменяемые и наследуемые selections, затем реализовать этот контракт средствами подтверждённой версии целевой платформы.",
+          "version notes": "Не считать общую стратегию подтверждением конкретной PIX BI функции.",
+          "verification checklist": "Сверить detail rows; сверить total row; проверить конфликтующий Year filter; проверить остальные пользовательские фильтры и alternate state, если он использовался.",
+          "risks": "Молчаливое изменение set identifier, поля-модификатора, alternate state или total context изменит бизнес-метрику."
+        },
+        "example": "legacy_result == target_result for every declared acceptance slice"
+      }
+    },
+    {
+      "id": "DEMO-CASE-002",
+      "title": "Перенос group-level AGGR в витрину без смены grain",
+      "problem": "Legacy-мера Sum(Aggr(If(Sum(Amount)>0, Sum(Amount), 0), BusinessKey)) считает результат сначала на BusinessKey, а затем суммирует группы; замена на row-level флаг может изменить итог.",
+      "solution": "Выносить расчёт в витрину допустимо только при filter-complete grain: витрина сохраняет все измерения, способные менять selections/filter context, либо аддитивные компоненты, из которых результат пересчитывается после WHERE. Иначе промежуточный массив AGGR надо считать после runtime-фильтров на BusinessKey grain. Row-level условную сумму применять только если условие инвариантно на строке и эквивалентность доказана; отдельно проверить SetExpression, DISTINCT/NODISTINCT и зависимость от сортировки.",
+      "example": "WITH filtered AS (SELECT * FROM fact WHERE <runtime filters>), by_key AS (SELECT business_key, SUM(amount) AS amount_by_key FROM filtered GROUP BY business_key) SELECT SUM(CASE WHEN amount_by_key > 0 THEN amount_by_key ELSE 0 END) FROM by_key",
+      "qv_analog": "Sum(Aggr(If(Sum(Amount)>0, Sum(Amount), 0), BusinessKey))",
+      "version_notes": "Это SQL-паттерн сохранения grain, а не утверждение о синтаксисе формул PIX BI.",
+      "confidence": "likely",
+      "source_type": "synthetic_case",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-CASE-002",
+      "context_summary": "Синтетический пример переноса сложной условной логики из dashboard expression в data mart.",
+      "tags": ["aggregation", "data-mart", "sql"],
+      "affects_versions": [],
+      "fixed_in_version": null,
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "sections": {
+          "problem": "AGGR возвращает group-level массив; row-level flag не является автоматическим эквивалентом.",
+          "solution": "Материализовать только при filter-complete grain, сохраняющем все влияющие на selection измерения, либо хранить достаточные аддитивные компоненты для пересчёта после WHERE. Иначе считать BusinessKey-группы после runtime-фильтров; внешнюю агрегацию выполнять уже по этим группам.",
+          "verification checklist": "Проверить одну строку на BusinessKey внутри каждого сохраняемого filter slice; сравнить per-key result и total; повторить при каждом пользовательском фильтре и их пересечениях; проверить null и DISTINCT/NODISTINCT; доказать эквивалентность на контрпримере с компенсирующимися значениями между filter slices.",
+          "risks": "Неверный grain, fan-out после JOIN или не сохранённое измерение filter context создадут double count либо изменят состав групп; глобальная строка на BusinessKey может обнулить результат, который после пользовательского фильтра должен быть положительным."
+        },
+        "example": "filter first, then one grouped row per BusinessKey; materialize only when every relevant filter dimension or additive component is preserved"
+      }
+    },
+    {
+      "id": "DEMO-CASE-003",
+      "title": "Хронологическая сортировка месяцев через calendar key",
+      "problem": "Текстовые названия месяцев сортируются по алфавиту.",
+      "solution": "На grain одного календарного месяца хранить подпись и отдельный числовой либо date-based sort key. В целевой визуализации связать подпись с этим ключом только если такая настройка подтверждена для установленной версии; иначе сортировать по самому date key.",
+      "example": "year_month_sort = year * 100 + month_number; unique grain = one row per calendar month",
+      "qv_analog": "MonthName(Date) уже возвращает dual value с числовой основой начала месяца.",
+      "version_notes": "Поддержка sort-by-column в PIX BI здесь не утверждается и требует проверки по документации установленной версии.",
+      "confidence": "likely",
+      "source_type": "synthetic_case",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-CASE-003",
+      "context_summary": "Синтетический сценарий правильной сортировки календарной подписи.",
+      "tags": ["calendar", "sorting", "dimension"],
+      "affects_versions": [],
+      "fixed_in_version": null,
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "sections": {
+          "problem": "Месяцы идут в алфавитном порядке.",
+          "solution": "Использовать year_month_sort или month-start date из dim_calendar и не сортировать локализованную подпись как текст.",
+          "verification checklist": "Проверить переход декабрь-январь; несколько лет; locale; null/unknown month; уникальность calendar-month grain.",
+          "risks": "Один month_number без года смешает периоды разных лет; неподтверждённая target-настройка может не поддерживать отдельный sort key."
+        },
+        "example": "year_month_sort = year * 100 + month_number"
+      }
+    },
+    {
+      "id": "DEMO-CASE-004",
+      "title": "Direct query или материализованная витрина",
+      "problem": "Dashboard выполняет тяжёлую агрегацию при каждом взаимодействии.",
+      "solution": "Сначала измерить freshness SLA, частоту интерактивных запросов, p95 и стоимость пересчёта. Повторяемую тяжёлую агрегацию материализовать на явно согласованном grain только если выигрыш превышает стоимость refresh, хранения и обработки late-arriving data.",
+      "example": "synthetic comparison: freshness_sla=15m; direct_query_p95=12s; materialized_p95=1s; mart_grain=date,region,product; late_data_window=2h",
+      "qv_analog": "Предварительная агрегация в load script/QVD.",
+      "version_notes": "Решение относится к архитектуре данных, а не к UI-версии.",
+      "confidence": "likely",
+      "source_type": "synthetic_case",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-CASE-004",
+      "context_summary": "Синтетический trade-off между direct query и материализованным mart.",
+      "tags": ["performance", "mart", "freshness"],
+      "affects_versions": [],
+      "fixed_in_version": null,
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "sections": {
+          "problem": "Интерактивный запрос пересчитывает дорогую агрегацию.",
+          "solution": "Сравнить измеренный direct-query baseline с материализованным вариантом на согласованном grain.",
+          "verification checklist": "Замерить p50/p95; проверить refresh lag; сравнить full и incremental refresh; проверить late update и стоимость хранения.",
+          "risks": "Материализация без owner, freshness contract и политики late-arriving data создаст быстрый, но устаревший отчёт."
+        },
+        "example": "choose materialization only after a measured workload comparison under the declared SLA"
+      }
+    },
+    {
+      "id": "DEMO-CASE-005",
+      "title": "JOIN fan-out: контроль grain до объединения",
+      "problem": "После JOIN сумма факта выросла, хотя исходные строки не менялись.",
+      "solution": "Описать grain обеих сторон и ожидаемую кардинальность, проверить уникальность dimension key до JOIN, а после JOIN измерить multiplicity на стабильный fact_row_id, unmatched keys в обе стороны и контрольные метрики. Общий fanout_ratio использовать только как индикатор: потери и дубли могут взаимно компенсироваться.",
+      "example": "SELECT fact_row_id, COUNT(*) AS copies FROM joined GROUP BY fact_row_id HAVING COUNT(*) <> 1",
+      "qv_analog": "Для явного JOIN в Qlik load script сравнить строки и суммы до/после. Synthetic keys проверять отдельно: это признак нескольких общих полей, а не proxy для JOIN fan-out.",
+      "version_notes": "Не зависит от BI-версии.",
+      "confidence": "likely",
+      "source_type": "synthetic_case",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-CASE-005",
+      "context_summary": "Синтетический DQ-кейс о размножении фактов при неверной кардинальности JOIN.",
+      "tags": ["grain", "join", "data-quality"],
+      "affects_versions": [],
+      "fixed_in_version": null,
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "sections": {
+          "problem": "JOIN изменил аддитивную метрику.",
+          "solution": "Проверить uniqueness dimension key, multiplicity каждого fact_row_id, unmatched keys и метрики на одинаковом cutoff.",
+          "verification checklist": "Проверить duplicate dimension keys; fact rows с copies<>1; unmatched left/right keys; additive totals по partition; null после JOIN.",
+          "risks": "Total row count или fanout_ratio может остаться равным 1, если JOIN одновременно удалил одни строки и размножил другие."
+        },
+        "example": "no fact_row_id may acquire unexpected multiplicity"
+      }
+    },
+    {
+      "id": "DEMO-CASE-006",
+      "title": "Циклические связи: переход к star schema",
+      "problem": "Несколько таблиц связаны по разным путям, фильтрация становится неоднозначной.",
+      "solution": "Зафиксировать факты и dimensions на явном grain, оставить один однозначный filter path для каждой метрики и использовать bridge только для документированной many-to-many связи с правилом дедупликации либо allocation. Переход к star schema — возможный target pattern, а не обязательное устройство любой Qlik-модели.",
+      "example": "fact_event -> dim_date, dim_entity, bridge_entity_group",
+      "qv_analog": "Circular references и synthetic keys диагностировать раздельно: первое означает несколько путей ассоциации, второе — автоматически созданный composite key из нескольких общих полей.",
+      "version_notes": "Не зависит от BI-версии.",
+      "confidence": "likely",
+      "source_type": "synthetic_case",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-CASE-006",
+      "context_summary": "Синтетический сценарий устранения циклов и неоднозначной фильтрации.",
+      "tags": ["data-model", "star-schema", "bridge"],
+      "affects_versions": [],
+      "fixed_in_version": null,
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "sections": {
+          "problem": "В модели несколько путей распространения фильтра.",
+          "solution": "Документировать grain и filter paths; устранить неоднозначность; many-to-many моделировать отдельным bridge с явным правилом расчёта.",
+          "verification checklist": "Проверить cardinality каждой связи; пройти filter path в обе стороны; сравнить totals по dimensions; проверить many-to-many и orphan keys.",
+          "risks": "Bridge без allocation или правила дедупликации размножит факты; механический star rewrite может потерять нужную associative semantics."
+        },
+        "example": "fact_event -> dim_date, dim_entity, bridge_entity_group"
+      }
+    },
+    {
+      "id": "DEMO-CASE-007",
+      "title": "RLS через таблицу доступа",
+      "problem": "Правила доступа зашиты в выражения разных дашбордов и расходятся.",
+      "solution": "Хранить principal-to-scope mapping в управляемой таблице, нормализовать identity, применять правило на доверенной data/security boundary и использовать default deny при отсутствии активного mapping. Версионировать интервалы доступа, запрещать неожиданные пересечения и тестировать export/cache paths отдельно от UI.",
+      "example": "access_map(principal_key, scope_key, valid_from, valid_to); no active row => deny",
+      "qv_analog": "Section Access с отдельной authorization table — концептуальный аналог; его reduction fields и правила верхнего регистра требуют отдельной проверки.",
+      "version_notes": "Механизм применения RLS зависит от целевой платформы.",
+      "confidence": "likely",
+      "source_type": "synthetic_case",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-CASE-007",
+      "context_summary": "Синтетическая модель централизованного row-level access mapping.",
+      "tags": ["rls", "security", "governance"],
+      "affects_versions": [],
+      "fixed_in_version": null,
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "sections": {
+          "problem": "Доступ реализован несогласованными dashboard-фильтрами.",
+          "solution": "Использовать централизованный access_map, default deny и enforcement вне визуального слоя.",
+          "verification checklist": "Проверить разрешённую и запрещённую строку; пользователя без mapping; истёкший доступ; overlapping intervals; export и cache.",
+          "risks": "UI-фильтр не является границей безопасности; неверная identity normalization или кеш могут раскрыть данные между principals."
+        },
+        "example": "access_map(principal_key, scope_key, valid_from, valid_to); no active row => deny"
+      }
+    },
+    {
+      "id": "DEMO-CASE-008",
+      "title": "Инкрементальная загрузка с high-water mark",
+      "problem": "Полная перезагрузка витрины не укладывается в окно, а обновления могут приходить с опозданием.",
+      "solution": "Хранить подтверждённый composite watermark (updated_at, stable_source_id), перечитывать overlap-window в пределах согласованного lateness SLA и выполнять idempotent merge по business key. Продвигать checkpoint только после commit; hard deletes обрабатывать через CDC/tombstone либо периодическую snapshot-reconciliation.",
+      "example": "extract_from = last_success_ts - overlap_interval; order_by = updated_at, stable_source_id",
+      "qv_analog": "Incremental QVD load использует разные схемы для append-only, insert/update и delete; modified timestamp плюс Exists покрывают не каждый сценарий.",
+      "version_notes": "Не зависит от BI-версии.",
+      "confidence": "likely",
+      "source_type": "synthetic_case",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-CASE-008",
+      "context_summary": "Синтетический ETL-кейс с checkpoint, overlap-window и idempotent merge.",
+      "tags": ["incremental-load", "checkpoint", "etl"],
+      "affects_versions": [],
+      "fixed_in_version": null,
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "sections": {
+          "problem": "Нужен быстрый refresh без потери late updates.",
+          "solution": "Использовать composite watermark, bounded overlap, idempotent upsert и отдельную delete policy; checkpoint фиксировать после commit.",
+          "verification checklist": "Повторить batch; проверить одинаковые timestamps; late update внутри и вне SLA; hard delete; crash до/после commit; timezone; row count и checksum.",
+          "risks": "Checkpoint до commit создаёт data gap; timestamp без tie-breaker теряет строки; update старше overlap и hard delete требуют отдельного механизма."
+        },
+        "example": "watermark advances only after the target transaction commits"
+      }
+    },
+    {
+      "id": "DEMO-RCP-001",
+      "title": "Recipe: source-to-mart reconciliation",
+      "problem": "Нужен повторяемый acceptance check для новой витрины.",
+      "solution": "На одном snapshot/cutoff и одинаковом declared grain сравнить symmetric missing/extra keys, multiplicity, null-rate и метрики по partition и business key. Для каждой метрики задать absolute/relative tolerance и отдельно обработать non-additive и semi-additive показатели; равенство общих totals считать необходимой, но недостаточной проверкой.",
+      "example": "dq_abs = abs(target_value-source_value); dq_rel = dq_abs/nullif(abs(source_value),0)",
+      "qv_analog": "Сверка старого и нового отчёта на фиксированном наборе фильтров.",
+      "version_notes": "Порог должен быть согласован для каждой метрики.",
+      "confidence": "likely",
+      "source_type": "synthetic_recipe",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-RCP-001",
+      "context_summary": "Синтетический recipe для old-vs-new data quality acceptance.",
+      "tags": ["reconciliation", "data-quality", "acceptance"],
+      "affects_versions": [],
+      "fixed_in_version": null,
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "fields": {
+          "short_answer": "Соберите old-vs-new сверку на одинаковом snapshot, cutoff и grain.",
+          "explanation": "Проверяйте symmetric key diff, multiplicity, null-rate и metric deltas по partition/key; totals без детализации могут скрыть взаимно компенсирующиеся ошибки.",
+          "user_problem": "Как доказать, что новая витрина не изменила цифры?",
+          "version_notes": "Acceptance thresholds и правила null/rounding задаются отдельно для каждой метрики.",
+          "verification": "Сохранить query parameters, timezone и timestamp; проверить обе стороны на одинаковом cutoff; исследовать каждый delta выше порога.",
+          "common_mistakes": "Сравнивать разные grain, периоды или timezone cutoff; ограничиваться row count и общим total.",
+          "qv_note": "Legacy dashboard полезен как поведенческий baseline, но source SQL нужен для независимой проверки данных."
+        },
+        "example": "accept only when key-level and metric-level deltas satisfy the declared contract",
+        "based_on_cases": ["DEMO-CASE-005", "DEMO-CASE-008"]
+      }
+    },
+    {
+      "id": "DEMO-RCP-002",
+      "title": "Recipe: безопасный release BI-изменения",
+      "problem": "Изменение SQL, модели и визуального слоя выпускается без единого acceptance contract.",
+      "solution": "Связать commit, schema/data migration, DQ-result и dashboard smoke evidence в одном acceptance package. Зафиксировать owner, rollout/rollback plan и наблюдаемость; временный workaround хранить с review date и критерием удаления в issue либо version notes.",
+      "example": "release = commit + migration + DQ evidence + dashboard smoke + rollback plan",
+      "qv_analog": "Контролируемое переключение со старого отчёта на новый.",
+      "version_notes": "Version-specific workaround должен иметь owner, review date и критерий удаления в управляемом issue или version notes.",
+      "confidence": "likely",
+      "source_type": "synthetic_recipe",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-RCP-002",
+      "context_summary": "Синтетический release recipe для сквозного BI-изменения.",
+      "tags": ["release", "qa", "lineage"],
+      "affects_versions": [],
+      "fixed_in_version": null,
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "fields": {
+          "short_answer": "Выпускайте изменение только с воспроизводимым acceptance package.",
+          "explanation": "Package связывает commit, schema/data migration, DQ-result, dashboard smoke, owner и rollback decision.",
+          "user_problem": "Как безопасно выпустить изменение BI-метрики?",
+          "version_notes": "Временные обходы должны иметь owner, review date и проверяемый критерий удаления.",
+          "verification": "Проверить rollback path; повторно запустить DQ; подтвердить фильтры, totals, access rules и freshness после rollout.",
+          "common_mistakes": "Проверить SQL отдельно, но не проверить dashboard filters, RLS, кеш и post-release data lag.",
+          "qv_note": "Старый отчёт может быть поведенческой контрольной точкой в ограниченный период параллельного прогона, но не заменяет source-level DQ."
+        },
+        "example": "release decision references immutable evidence and a tested rollback path",
+        "based_on_cases": ["DEMO-CASE-001", "DEMO-CASE-005"]
+      }
+    },
+    {
+      "id": "DEMO-DOC-001",
+      "title": "Demo guide: evidence, review status and confidence",
+      "problem": "",
+      "solution": "Source type, evidence level, review status и confidence — разные оси. Синтетический fixture остаётся illustrative даже после schema/domain review; likely требует проверки на реальной модели, unverified обозначает только гипотезу.",
+      "example": "",
+      "qv_analog": "",
+      "version_notes": "",
+      "confidence": "likely",
+      "source_type": "project_guidance",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-DOC-001",
+      "context_summary": "Синтетический project guide о разделении provenance, review status и confidence.",
+      "tags": ["confidence", "governance"],
+      "affects_versions": [],
+      "fixed_in_version": null,
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "heading": "Evidence and confidence model",
+        "section": "Этот project guide не является документацией PIX BI. Confidence относится к силе evidence, а review_status — к пройденному процессу; синтетическое происхождение всегда показывается отдельно."
+      }
+    },
+    {
+      "id": "DEMO-DOC-002",
+      "title": "Demo guide: exact version scope on fictional releases",
+      "problem": "",
+      "solution": "Эта запись существует только для проверки точного version matching: она относится к вымышленной demo-версии 1.0 и помечена исправленной в demo-версии 1.1. Эти labels не являются версиями PIX BI.",
+      "example": "",
+      "qv_analog": "",
+      "version_notes": "demo-1.0 и demo-1.1 — вымышленные labels для тестирования контракта; не использовать как сведения о PIX BI.",
+      "confidence": "unverified",
+      "source_type": "project_guidance",
+      "source_category": "synthetic_demo",
+      "ref": "sample://DEMO-DOC-002",
+      "context_summary": "Синтетический project guide для проверки version-aware knowledge records.",
+      "tags": ["versioning", "metadata", "governance"],
+      "affects_versions": ["demo-1.0"],
+      "fixed_in_version": "demo-1.1",
+      "extra": {
+        "synthetic": true,
+        "evidence_level": "illustrative",
+        "review_status": "synthetic_tested",
+        "heading": "Version-aware retrieval fixture",
+        "section": "Этот project guide проверяет различие affects_versions и fixed_in_version на вымышленных labels. Exact matching не должно считать demo-1.0 эквивалентом demo-1.01 или реальной версии продукта."
+      }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+# Copy to .privacy-patterns.txt and add one private client/project marker per line.
+# The real file is gitignored. Do not put real client names in this example.
+CLIENT_NAME_TO_BLOCK
+INTERNAL_PROJECT_CODE_TO_BLOCK

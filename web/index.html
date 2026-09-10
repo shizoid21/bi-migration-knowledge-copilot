@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BI Migration Knowledge Copilot — Synthetic Demo</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%237c5cff' d='M32 4 60 32 32 60 4 32Z'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">◆</span>
+      <div>
+        <h1>BI Migration Knowledge Copilot</h1>
+        <p id="runtimeSubtitle" class="sub">Synthetic local demo for QlikView → PIX BI migration</p>
+      </div>
+    </div>
+    <div id="kbmeta" class="kbmeta">загрузка KB…</div>
+  </header>
+
+  <section id="privateGate" class="private-gate hidden" role="dialog" aria-modal="true" aria-labelledby="privateGateTitle">
+    <div class="private-gate-card">
+      <span class="private-gate-mark" aria-hidden="true">◆</span>
+      <h2 id="privateGateTitle">Private KB access</h2>
+      <p>Введите локальный токен доступа. Он используется только в памяти этой вкладки и очищается при обновлении или уходе со страницы.</p>
+      <form id="privateAccessForm" autocomplete="off">
+        <label for="privateTokenInput">Токен доступа</label>
+        <input
+          id="privateTokenInput"
+          type="password"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          aria-describedby="privateAccessHint privateAccessStatus"
+        />
+        <button id="privateAccessSubmit" type="submit">Открыть локальную базу</button>
+      </form>
+      <p id="privateAccessHint" class="private-gate-hint">Токен не записывается в URL, local storage или журналы интерфейса.</p>
+      <p id="privateAccessStatus" class="private-gate-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="chat">💬 Чат</button>
+    <button class="tab" data-tab="cases">📚 База знаний</button>
+  </nav>
+
+  <main id="view-chat" class="view layout">
+    <section class="left">
+      <div class="askbox">
+        <textarea id="question" rows="2" placeholder="Спросите про PIX BI / миграцию QlikView → PIX BI…"></textarea>
+        <button id="askBtn">Спросить</button>
+      </div>
+      <label class="llm-toggle" id="llmToggleRow">
+        <input type="checkbox" id="llmToggle" />
+        <span>🧠 Сформулировать моделью</span>
+        <span id="llmStatus" class="llm-status">…</span>
+      </label>
+      <label class="llm-toggle" id="deepToggleRow" title="Запрашивает расширенный режим настроенной модели; время работы зависит от модели и оборудования">
+        <input type="checkbox" id="deepToggle" />
+        <span>🐢 Расширенный режим модели</span>
+        <span class="llm-status">может работать дольше</span>
+      </label>
+
+      <div class="demos">
+        <span class="demos-title">Demo-вопросы:</span>
+        <div id="demoBtns" class="chips"></div>
+      </div>
+
+      <div id="answerCard" class="card hidden">
+        <div class="answer-head">
+          <span id="confBadge" class="badge"></span>
+          <span id="answerTitle" class="answer-title">Ответ</span>
+        </div>
+        <div id="routing" class="routing hidden"></div>
+        <div id="answerBody" class="answer-body"></div>
+
+        <div id="versionBlock" class="block hidden">
+          <h3>🕘 Version notes</h3>
+          <ul id="versionList"></ul>
+        </div>
+        <div id="risksBlock" class="block hidden">
+          <h3>⚠️ Риски / ограничения</h3>
+          <ul id="risksList"></ul>
+        </div>
+        <div id="clarifyBlock" class="block hidden">
+          <h3>❓ Что уточнить</h3>
+          <ul id="clarifyList"></ul>
+        </div>
+        <div id="qaBlock" class="block hidden">
+          <h3>✓ QA checklist</h3>
+          <ul id="qaList"></ul>
+        </div>
+        <div id="warnBlock" class="block warn hidden">
+          <h3>Предупреждения</h3>
+          <ul id="warnList"></ul>
+        </div>
+      </div>
+
+      <div id="loading" class="loading hidden">Ищу в локальной базе знаний…</div>
+    </section>
+
+    <aside class="right">
+      <h2>Источники</h2>
+      <div id="sources" class="sources"><p class="muted">Здесь появятся источники ответа.</p></div>
+      <div class="legend">
+        <span class="tag recipe">Recipe</span>
+        <span class="tag case">Case</span>
+        <span class="tag docs">Project guide</span>
+        <span id="datasetLegend" class="tag skill">Synthetic demo</span>
+      </div>
+    </aside>
+  </main>
+
+  <section id="view-cases" class="view cases-wrap hidden">
+    <div class="cases-head">
+      <div>
+        <h2 id="casesTitle" class="cases-title">Синтетические demo-записи</h2>
+        <p class="cases-sub" id="casesCount">загрузка…</p>
+      </div>
+      <input id="casesSearch" class="cases-search" type="text" placeholder="🔎 Поиск: тема, формула, ключевое слово…" />
+    </div>
+    <div class="cases-filters">
+      <div class="filter-row" id="typeFilters"></div>
+      <div class="filter-row" id="confFilters"></div>
+      <div class="filter-row" id="topicFilters"></div>
+    </div>
+    <div id="casesGrid" class="cases-grid"></div>
+    <div id="casesEmpty" class="cases-empty hidden">Ничего не найдено — измените фильтр или запрос.</div>
+  </section>
+
+  <footer id="runtimeBoundaryFooter" class="foot">
+    This public demo uses synthetic knowledge records only.
+    <b>It does not use Telegram at runtime and contains no private project context.</b>
+  </footer>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-card">
+      <button id="modalClose" class="modal-close" aria-label="Закрыть">✕</button>
+      <div class="modal-head">
+        <span id="mId" class="case-id"></span>
+        <span id="mBadge" class="cbadge"></span>
+      </div>
+      <h2 id="mTitle" class="modal-title"></h2>
+      <div id="mTags" class="case-tags"></div>
+      <div id="mBody" class="modal-body"></div>
+      <div id="mOrigin" class="case-origin"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

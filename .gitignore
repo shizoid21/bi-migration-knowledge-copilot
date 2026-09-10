@@ -1,0 +1,51 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.mcp.json*
+*.key
+*.pem
+*.pfx
+*.secret
+*.token
+*.session
+*.session-*
+*.session.*
+tools/intake_state.json*
+tools/.intake_state.json.*
+.privacy-patterns.txt
+CLAUDE.md
+AGENTS.md
+.claude/
+.agents/
+
+# Generated/local databases. Public data must be committed as text fixtures.
+*.db
+*.db-*
+*.db.*
+*.db_*
+*.sqlite
+*.sqlite-*
+*.sqlite.*
+*.sqlite_*
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.*
+*.sqlite3_*
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pytest-tmp/
+.coverage
+htmlcov/
+tools/format_reports/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
