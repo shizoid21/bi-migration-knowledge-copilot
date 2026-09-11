@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "Local-first, synthetic portfolio demo for evidence-backed BI migration knowledge retrieval"
 requires-python = ">=3.11,<3.13"
 dependencies = [
-  "anyio==4.14.0",
+  "anyio==4.15.1",
   "fastapi==0.141.1",
   "httpx==0.28.1",
   "numpy==2.4.6",
