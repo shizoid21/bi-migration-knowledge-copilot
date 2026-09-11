@@ -9,7 +9,7 @@ dependencies = [
   "httpx==0.28.1",
   "numpy==2.4.6",
   "starlette==1.6.0",
-  "uvicorn==0.34.0",
+  "uvicorn==0.52.4",
 ]
 
 [project.optional-dependencies]
