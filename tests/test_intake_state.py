@@ -112,6 +112,9 @@ def test_checkpoint_lock_serializes_separate_processes(tmp_path):
         _st.STATE_PATH = original_path
 
 
+@pytest.mark.skipif(
+    _st.os.name != "nt", reason="Windows sharing-lock retry is platform-specific"
+)
 def test_checkpoint_replace_retries_transient_windows_sharing_violation(monkeypatch):
     real_replace = _st.os.replace
     calls = 0
