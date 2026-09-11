@@ -119,11 +119,11 @@ def build_database(source: Path = DEFAULT_SOURCE, output: Path = DEFAULT_OUTPUT)
         try:
             conn.execute("BEGIN")
             for row in rows:
-                upsert_case(conn, row)
-            conn.execute(
-                "UPDATE cases SET created_at=?",
-                (PUBLIC_DEMO_CREATED_AT,),
-            )
+                upsert_case(
+                    conn,
+                    row,
+                    insert_created_at=PUBLIC_DEMO_CREATED_AT,
+                )
             conn.commit()
             canonical, indexed = _validate_built_database(conn, len(rows))
             conn.commit()

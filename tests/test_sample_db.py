@@ -40,19 +40,42 @@ def test_sample_database_builds_and_indexes_every_row(tmp_path):
         conn.close()
 
 
-def test_repeated_sample_builds_are_byte_identical(tmp_path):
-    from tools.build_sample_db import PUBLIC_DEMO_CREATED_AT, build_database
+def test_repeated_sample_builds_are_byte_identical(tmp_path, monkeypatch):
+    from app.db import get_connection as real_get_connection
+    from tools import build_sample_db
+
+    clock_values = iter(
+        (
+            "2099-01-01 00:00:01",
+            "2099-01-01 00:00:02",
+            "2099-01-01 00:00:03",
+            "2099-01-01 00:00:04",
+        )
+    )
+
+    def get_connection_with_controlled_clock(path=None):
+        conn = real_get_connection(path=path)
+        timestamp = next(clock_values)
+        conn.create_function("datetime", -1, lambda *_args: timestamp)
+        return conn
+
+    monkeypatch.setattr(
+        build_sample_db,
+        "get_connection",
+        get_connection_with_controlled_clock,
+    )
 
     first = tmp_path / "first.db"
     second = tmp_path / "second.db"
-    build_database(output=first)
-    build_database(output=second)
+    build_sample_db.build_database(output=first)
+    build_sample_db.build_database(output=second)
 
     assert first.read_bytes() == second.read_bytes()
+    assert b"2099-01-01 00:00:" not in first.read_bytes()
     with sqlite3.connect(first) as conn:
         assert conn.execute(
             "SELECT DISTINCT created_at FROM cases"
-        ).fetchall() == [(PUBLIC_DEMO_CREATED_AT,)]
+        ).fetchall() == [(build_sample_db.PUBLIC_DEMO_CREATED_AT,)]
 
 
 def test_stale_committed_wal_is_never_replayed_over_new_build(tmp_path):

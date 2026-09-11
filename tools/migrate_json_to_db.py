@@ -159,23 +159,42 @@ def insert_case(conn, item: dict) -> None:
     )
 
 
-def upsert_case(conn, item: dict) -> str:
+def upsert_case(
+    conn,
+    item: dict,
+    *,
+    insert_created_at: str | None = None,
+) -> str:
     """Synchronize one source-controlled record.
 
     Returns ``inserted``, ``updated``, or ``unchanged``. Base and derived fields
     participate in change detection; an update replaces the complete normalized
-    record and removes stale similarity edges in the caller's transaction.
+    record and removes stale similarity edges in the caller's transaction. An
+    explicit creation timestamp applies only to a new row; ordinary migrations
+    retain the schema's runtime timestamp and updates preserve row provenance.
     """
     row = normalize_case(item)
+    if insert_created_at is not None and (
+        not isinstance(insert_created_at, str)
+        or not insert_created_at
+        or len(insert_created_at) > 64
+        or _CONTROL_RE.search(insert_created_at)
+    ):
+        raise ValueError("insert_created_at must be a bounded non-empty string")
     current = conn.execute(
         f"SELECT {','.join(ALL_COLUMNS)}, is_published FROM cases WHERE id=?",
         (row["id"],),
     ).fetchone()
     if current is None:
-        placeholders = ",".join("?" for _ in ALL_COLUMNS)
+        insert_columns = ALL_COLUMNS
+        insert_values = tuple(row[column] for column in ALL_COLUMNS)
+        if insert_created_at is not None:
+            insert_columns += ("created_at",)
+            insert_values += (insert_created_at,)
+        placeholders = ",".join("?" for _ in insert_columns)
         conn.execute(
-            f"INSERT INTO cases ({','.join(ALL_COLUMNS)}) VALUES ({placeholders})",
-            tuple(row[column] for column in ALL_COLUMNS),
+            f"INSERT INTO cases ({','.join(insert_columns)}) VALUES ({placeholders})",
+            insert_values,
         )
         return "inserted"
 
